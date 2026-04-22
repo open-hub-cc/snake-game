@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>贪食蛇</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #1a1a2e;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+    font-family: 'Segoe UI', sans-serif;
+    color: #eee;
+  }
+  h1 { margin-bottom: 10px; font-size: 28px; color: #0f0; text-shadow: 0 0 10px #0f0; }
+  #info { margin-bottom: 10px; font-size: 18px; }
+  #info span { color: #ff0; font-weight: bold; }
+  canvas {
+    border: 2px solid #0f0;
+    border-radius: 4px;
+    box-shadow: 0 0 20px rgba(0,255,0,0.3);
+    background: #16213e;
+  }
+  #msg {
+    margin-top: 12px;
+    font-size: 16px;
+    color: #aaa;
+  }
+  #restart {
+    margin-top: 10px;
+    padding: 8px 24px;
+    font-size: 16px;
+    background: #0f0;
+    color: #1a1a2e;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    font-weight: bold;
+    display: none;
+  }
+  #restart:hover { background: #0c0; }
+</style>
+</head>
+<body>
+<h1>🐍 贪食蛇</h1>
+<div id="info">得分：<span id="score">0</span> | 最高分：<span id="best">0</span></div>
+<canvas id="canvas" width="400" height="400"></canvas>
+<div id="msg">按方向键开始游戏</div>
+<button id="restart" onclick="init()">重新开始</button>
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const scoreEl = document.getElementById('score');
+const bestEl = document.getElementById('best');
+const msgEl = document.getElementById('msg');
+const restartBtn = document.getElementById('restart');
+
+const GRID = 20;
+const COLS = canvas.width / GRID;
+const ROWS = canvas.height / GRID;
+const SPEED = 120;
+
+let snake, dir, nextDir, food, score, best, gameOver, timer, started;
+
+best = parseInt(localStorage.getItem('snake_best') || '0');
+bestEl.textContent = best;
+
+function init() {
+  snake = [{x:10, y:10}, {x:9, y:10}, {x:8, y:10}];
+  dir = {x:1, y:0};
+  nextDir = {x:1, y:0};
+  score = 0;
+  gameOver = false;
+  started = false;
+  scoreEl.textContent = score;
+  msgEl.textContent = '按方向键开始游戏';
+  restartBtn.style.display = 'none';
+  placeFood();
+  if (timer) clearInterval(timer);
+  draw();
+}
+
+function placeFood() {
+  let pos;
+  do {
+    pos = {x: Math.floor(Math.random()*COLS), y: Math.floor(Math.random()*ROWS)};
+  } while (snake.some(s => s.x===pos.x && s.y===pos.y));
+  food = pos;
+}
+
+function step() {
+  dir = nextDir;
+  const head = {x: snake[0].x + dir.x, y: snake[0].y + dir.y};
+
+  // 撞墙
+  if (head.x < 0 || head.x >= COLS || head.y < 0 || head.y >= ROWS) {
+    return endGame();
+  }
+  // 撞身（不含尾巴，因为尾巴会移走）
+  for (let i = 0; i < snake.length; i++) {
+    if (snake[i].x === head.x && snake[i].y === head.y) {
+      return endGame();
+    }
+  }
+
+  snake.unshift(head);
+
+  // 吃食物
+  if (head.x === food.x && head.y === food.y) {
+    score++;
+    scoreEl.textContent = score;
+    if (score > best) {
+      best = score;
+      bestEl.textContent = best;
+      localStorage.setItem('snake_best', best);
+    }
+    placeFood();
+  } else {
+    snake.pop();
+  }
+
+  draw();
+}
+
+function endGame() {
+  gameOver = true;
+  clearInterval(timer);
+  timer = null;
+  msgEl.textContent = '游戏结束！';
+  restartBtn.style.display = 'block';
+  draw();
+}
+
+function draw() {
+  // 背景
+  ctx.fillStyle = '#16213e';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // 网格线
+  ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+  for (let i = 0; i <= COLS; i++) {
+    ctx.beginPath(); ctx.moveTo(i*GRID, 0); ctx.lineTo(i*GRID, canvas.height); ctx.stroke();
+  }
+  for (let j = 0; j <= ROWS; j++) {
+    ctx.beginPath(); ctx.moveTo(0, j*GRID); ctx.lineTo(canvas.width, j*GRID); ctx.stroke();
+  }
+
+  // 食物
+  ctx.fillStyle = '#ff4444';
+  ctx.shadowColor = '#ff4444';
+  ctx.shadowBlur = 8;
+  ctx.beginPath();
+  ctx.arc(food.x*GRID+GRID/2, food.y*GRID+GRID/2, GRID/2-2, 0, Math.PI*2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  // 蛇身
+  snake.forEach((seg, i) => {
+    const ratio = 1 - i / snake.length * 0.5;
+    const g = Math.floor(255 * ratio);
+    ctx.fillStyle = gameOver ? '#555' : `rgb(0, ${g}, 0)`;
+    ctx.shadowColor = gameOver ? 'transparent' : '#0f0';
+    ctx.shadowBlur = i === 0 ? 10 : 0;
+    ctx.fillRect(seg.x*GRID+1, seg.y*GRID+1, GRID-2, GRID-2);
+  });
+  ctx.shadowBlur = 0;
+
+  // 游戏结束遮罩
+  if (gameOver) {
+    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#ff4444';
+    ctx.font = 'bold 36px Segoe UI';
+    ctx.textAlign = 'center';
+    ctx.fillText('GAME OVER', canvas.width/2, canvas.height/2 - 10);
+    ctx.fillStyle = '#eee';
+    ctx.font = '18px Segoe UI';
+    ctx.fillText(`得分：${score}`, canvas.width/2, canvas.height/2 + 25);
+  }
+}
+
+document.addEventListener('keydown', e => {
+  const key = e.key;
+  if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(key)) {
+    e.preventDefault();
+  }
+  if (gameOver) return;
+
+  if (key === 'ArrowUp'    && dir.y !== 1)  nextDir = {x:0, y:-1};
+  if (key === 'ArrowDown'  && dir.y !== -1) nextDir = {x:0, y:1};
+  if (key === 'ArrowLeft'  && dir.x !== 1)  nextDir = {x:-1, y:0};
+  if (key === 'ArrowRight' && dir.x !== -1) nextDir = {x:1, y:0};
+
+  if (!started) {
+    started = true;
+    msgEl.textContent = '游戏中...';
+    timer = setInterval(step, SPEED);
+  }
+});
+
+init();
+</script>
+</body>
+</html>
